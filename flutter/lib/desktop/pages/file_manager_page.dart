@@ -15,6 +15,7 @@ import 'package:flutter_hbb/desktop/widgets/list_search_action_listener.dart';
 import 'package:flutter_hbb/desktop/widgets/menu_button.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/file_model.dart';
+import 'package:flutter_hbb/models/path_favorites_model.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
 import 'package:flutter_hbb/web/dummy.dart'
@@ -877,6 +878,7 @@ class _FileManagerViewState extends State<FileManagerView> {
                           color: Theme.of(context).cardColor,
                           hoverColor: Theme.of(context).hoverColor,
                         )),
+                    _pathFavoritesMenuButton(),
                     menu(isLocal: isLocal),
                   ],
                 ),
@@ -1016,6 +1018,116 @@ class _FileManagerViewState extends State<FileManagerView> {
           ).marginOnly(top: 8.0)
         ],
       ),
+    );
+  }
+
+  Widget _pathFavoritesMenuButton() {
+    var menuPos = RelativeRect.fill;
+    return Listener(
+      onPointerDown: (e) {
+        final x = e.position.dx;
+        final y = e.position.dy;
+        menuPos = RelativeRect.fromLTRB(x, y, x, y);
+      },
+      child: MenuButton(
+        tooltip: translate('Path favorites'),
+        onPressed: () => _showPathFavoritesMenu(menuPos),
+        child: Icon(
+          Icons.bookmarks_outlined,
+          size: 20,
+          color: Theme.of(context).tabBarTheme.labelColor,
+        ),
+        color: Theme.of(context).cardColor,
+        hoverColor: Theme.of(context).hoverColor,
+      ),
+    );
+  }
+
+  Future<void> _showPathFavoritesMenu(RelativeRect menuPos) async {
+    final model = PathFavoritesModel.instance;
+    model.reload();
+    final scope = isLocal
+        ? PathFavoritesModel.localScope
+        : PathFavoritesModel.scopeForPeer(_ffi.id);
+    final items = model.items(scope);
+    final currentPath = controller.directory.value.path;
+    final inFavorites =
+        currentPath.isNotEmpty && model.contains(scope, currentPath);
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    final menuItems = <mod_menu.PopupMenuEntry<String>>[];
+    if (items.isEmpty) {
+      menuItems.add(mod_menu.PopupMenuItem<String>(
+        enabled: false,
+        height: CustomPopupMenuTheme.height,
+        child: Text(translate('No saved paths')),
+      ));
+    } else {
+      for (final item in items) {
+        menuItems.add(mod_menu.PopupMenuItem<String>(
+          height: CustomPopupMenuTheme.height,
+          onTap: () {
+            selectedItems.clear();
+            controller.openDirectory(item.path);
+          },
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.bookmark, size: 16, color: MyTheme.accent),
+              const SizedBox(width: 6),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.name.isEmpty ? item.path : item.name),
+                  Text(
+                    item.path,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: textColor?.withOpacity(0.6),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ));
+      }
+      menuItems.add(mod_menu.PopupMenuDivider(height: 8));
+    }
+    menuItems.add(mod_menu.PopupMenuItem<String>(
+      height: CustomPopupMenuTheme.height,
+      onTap: () {
+        if (currentPath.isEmpty) return;
+        if (inFavorites) {
+          if (model.remove(scope, currentPath)) {
+            showToast(translate('Removed from favorites'));
+          }
+        } else {
+          final added = model.add(scope, currentPath);
+          showToast(
+              translate(added ? 'Added to favorites' : 'Already in favorites'));
+        }
+      },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            inFavorites ? Icons.bookmark_remove : Icons.bookmark_add_outlined,
+            size: 16,
+            color: MyTheme.accent,
+          ),
+          const SizedBox(width: 6),
+          Text(translate(inFavorites
+              ? 'Remove from favorites'
+              : 'Save current path to favorites')),
+        ],
+      ),
+    ));
+    await mod_menu.showMenu<String>(
+      context: context,
+      position: menuPos,
+      items: menuItems,
+      elevation: 8,
     );
   }
 

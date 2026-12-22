@@ -16,19 +16,21 @@ enum PeerTabIndex {
   lan,
   ab,
   group,
+  pathFavorites,
 }
 
 class PeerTabModel with ChangeNotifier {
   WeakReference<FFI> parent;
   int get currentTab => _currentTab;
   int _currentTab = 0; // index in tabNames
-  static const int maxTabCount = 5;
+  static const int maxTabCount = 6;
   static const List<String> tabNames = [
     'Recent sessions',
     'Favorites',
     'Discovered',
     'Address book',
     'Accessible devices',
+    'Path favorites',
   ];
   static const List<IconData> icons = [
     Icons.access_time_filled,
@@ -36,6 +38,7 @@ class PeerTabModel with ChangeNotifier {
     Icons.explore,
     IconFont.addressBook,
     IconFont.deviceGroupFill,
+    Icons.bookmarks,
   ];
   List<bool> isEnabled = List.from([
     true,
@@ -43,6 +46,7 @@ class PeerTabModel with ChangeNotifier {
     !isWeb && bind.mainGetLocalOption(key: "disable-discovery-panel") != "Y",
     !(bind.isDisableAb() || bind.isDisableAccount()),
     !(bind.isDisableGroupPanel() || bind.isDisableAccount()),
+    true,
   ]);
   final List<bool> _isVisible = List.filled(maxTabCount, true, growable: false);
   List<bool> get isVisibleEnabled => () {
@@ -73,8 +77,8 @@ class PeerTabModel with ChangeNotifier {
       final option = bind.getLocalFlutterOption(k: kOptionPeerTabVisible);
       if (option.isNotEmpty) {
         List<dynamic> decodeList = jsonDecode(option);
-        if (decodeList.length == _isVisible.length) {
-          for (int i = 0; i < _isVisible.length; i++) {
+        if (decodeList.length <= _isVisible.length) {
+          for (int i = 0; i < decodeList.length; i++) {
             if (decodeList[i] is bool) {
               _isVisible[i] = decodeList[i];
             }
@@ -89,18 +93,35 @@ class PeerTabModel with ChangeNotifier {
       final option = bind.getLocalFlutterOption(k: kOptionPeerTabOrder);
       if (option.isNotEmpty) {
         List<dynamic> decodeList = jsonDecode(option);
-        if (decodeList.length == maxTabCount) {
-          var sortedList = decodeList.toList();
-          sortedList.sort();
+        if (decodeList.length <= maxTabCount) {
+          final orderList = <int>[];
           bool valid = true;
-          for (int i = 0; i < maxTabCount; i++) {
-            if (sortedList[i] is! int || sortedList[i] != i) {
+          for (final e in decodeList) {
+            if (e is! int ||
+                e < 0 ||
+                e >= maxTabCount ||
+                orderList.contains(e)) {
               valid = false;
+              break;
             }
+            orderList.add(e);
           }
           if (valid) {
-            for (int i = 0; i < orders.length; i++) {
-              orders[i] = decodeList[i];
+            final sortedList = orderList.toList()..sort();
+            for (int i = 0; i < sortedList.length; i++) {
+              if (sortedList[i] != i) {
+                valid = false;
+                break;
+              }
+            }
+            if (valid) {
+              for (int i = 0; i < orderList.length; i++) {
+                orders[i] = orderList[i];
+              }
+              // Append tabs added after the stored order was saved.
+              for (int i = orderList.length; i < maxTabCount; i++) {
+                orders[i] = i;
+              }
             }
           }
         }

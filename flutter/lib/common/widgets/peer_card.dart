@@ -939,6 +939,8 @@ abstract class BasePeerCard extends StatelessWidget {
               break;
             case PeerTabIndex.group:
               break;
+            case PeerTabIndex.pathFavorites:
+              break;
           }
           if (tab != PeerTabIndex.ab) {
             showToast(translate('Successful'));

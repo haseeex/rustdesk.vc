@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/widgets/address_book.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/common/widgets/my_group.dart';
+import 'package:flutter_hbb/common/widgets/path_favorites.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/common/widgets/peer_card.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_hbb/desktop/widgets/material_mod_popup_menu.dart'
     as mod_menu;
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
+import 'package:flutter_hbb/models/path_favorites_model.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 
 import 'package:flutter_hbb/models/peer_tab_model.dart';
@@ -66,6 +68,10 @@ class _PeerTabPageState extends State<PeerTabPage>
         menuPadding: _menuPadding(),
       ),
       ({dynamic hint}) => gFFI.groupModel.pull(force: hint == null),
+    ),
+    _TabEntry(
+      const PathFavoritesView(),
+      ({dynamic hint}) => PathFavoritesModel.instance.reload(),
     ),
   ];
   RelativeRect? mobileTabContextMenuPos;
@@ -574,19 +580,22 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   List<Widget> _landscapeRightActions(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
+    final isPathFavorites =
+        model.currentTab == PeerTabIndex.pathFavorites.index;
     return [
-      const PeerSearchBar().marginOnly(right: 13),
+      if (!isPathFavorites) const PeerSearchBar().marginOnly(right: 13),
       _createRefresh(
           index: PeerTabIndex.ab, loading: gFFI.abModel.currentAbLoading),
       _createRefresh(
           index: PeerTabIndex.group, loading: gFFI.groupModel.groupLoading),
       Offstage(
-        offstage: model.currentTabCachedPeers.isEmpty,
+        offstage: model.currentTabCachedPeers.isEmpty || isPathFavorites,
         child: _createMultiSelection(),
       ),
-      _createPeerViewTypeSwitch(context),
+      if (!isPathFavorites) _createPeerViewTypeSwitch(context),
       Offstage(
-        offstage: model.currentTab == PeerTabIndex.recent.index,
+        offstage: model.currentTab == PeerTabIndex.recent.index ||
+            isPathFavorites,
         child: PeerSortDropdown(),
       ),
       Offstage(
@@ -645,8 +654,10 @@ class _PeerTabPageState extends State<PeerTabPage>
     }
 
     // Always show search, refresh
+    final isPathFavorites =
+        model.currentTab == PeerTabIndex.pathFavorites.index;
     List<Widget> actions = [
-      const PeerSearchBar(),
+      if (!isPathFavorites) const PeerSearchBar(),
       if (model.currentTab == PeerTabIndex.ab.index)
         _createRefresh(
             index: PeerTabIndex.ab, loading: gFFI.abModel.currentAbLoading),
@@ -655,8 +666,10 @@ class _PeerTabPageState extends State<PeerTabPage>
             index: PeerTabIndex.group, loading: gFFI.groupModel.groupLoading),
     ];
     final List<Widget> dynamicActions = [
-      if (model.currentTabCachedPeers.isNotEmpty) _createMultiSelection(),
-      if (model.currentTab != PeerTabIndex.recent.index) PeerSortDropdown(),
+      if (model.currentTabCachedPeers.isNotEmpty && !isPathFavorites)
+        _createMultiSelection(),
+      if (model.currentTab != PeerTabIndex.recent.index && !isPathFavorites)
+        PeerSortDropdown(),
       if (_showWebConsole(model)) _openWebConsole(),
       if (model.currentTab == PeerTabIndex.ab.index) _toggleTags()
     ];
