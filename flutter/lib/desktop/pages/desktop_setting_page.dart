@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
+import 'package:flutter_hbb/common/widgets/sidebar_background.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/page_body.dart';
@@ -417,6 +418,7 @@ class _GeneralState extends State<_General> {
       children: [
         if (!isWeb) service(),
         theme(),
+        sidebarBackground(),
         _Card(title: 'Language', children: [language()]),
         if (!isWeb) hwcodec(),
         if (!isWeb) audio(context),
@@ -491,6 +493,10 @@ class _GeneralState extends State<_General> {
           label: 'Follow System',
           onChanged: isOptFixed ? null : onChanged),
     ]);
+  }
+
+  Widget sidebarBackground() {
+    return const _SidebarBackgroundCard();
   }
 
   Widget service() {
@@ -1009,6 +1015,224 @@ class _GeneralState extends State<_General> {
         );
       }(),
     ];
+  }
+}
+
+class _SidebarBackgroundCard extends StatefulWidget {
+  const _SidebarBackgroundCard({Key? key}) : super(key: key);
+
+  @override
+  State<_SidebarBackgroundCard> createState() =>
+      _SidebarBackgroundCardState();
+}
+
+class _SidebarBackgroundCardState extends State<_SidebarBackgroundCard> {
+  @override
+  void initState() {
+    super.initState();
+    loadSidebarBgConfig();
+  }
+
+  void _update(SidebarBgConfig config, {bool persist = true}) {
+    applySidebarBgConfig(config, persist: persist);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = sidebarBgConfigRx.value;
+    final hasCustom =
+        config.imagePath.isNotEmpty && File(config.imagePath).existsSync();
+    final sourcePath =
+        config.sourcePath.isNotEmpty ? config.sourcePath : config.imagePath;
+    final canRecrop = config.imagePath.isNotEmpty &&
+        sourcePath.isNotEmpty &&
+        File(sourcePath).existsSync();
+
+    return _Card(title: 'Sidebar background', children: [
+      GestureDetector(
+        child: Row(children: [
+          Checkbox(
+                  value: config.enabled,
+                  onChanged: (v) =>
+                      _update(config.copyWith(enabled: v ?? false)))
+              .marginOnly(right: 5),
+          Expanded(child: Text(translate('Enable sidebar background'))),
+        ]).marginOnly(left: _kCheckBoxLeftMargin),
+        onTap: () => _update(config.copyWith(enabled: !config.enabled)),
+      ),
+      _Radio<String>(
+        context,
+        value: kSidebarBgKindDefault,
+        groupValue: config.kind,
+        label: 'Default image',
+        onChanged: (_) => _update(config.copyWith(kind: kSidebarBgKindDefault)),
+      ),
+      _Radio<String>(
+        context,
+        value: kSidebarBgKindCustom,
+        groupValue: config.kind,
+        label: 'Custom image',
+        onChanged: hasCustom
+            ? (_) => _update(config.copyWith(kind: kSidebarBgKindCustom))
+            : null,
+      ),
+      _Button('Choose custom image', () async {
+        await selectSidebarBgCustomImage(context);
+        if (mounted) setState(() {});
+      }),
+      if (canRecrop)
+        _Button('Recrop custom image', () async {
+          await recropSidebarBgCustomImage(context);
+          if (mounted) setState(() {});
+        }),
+      if (config.kind == kSidebarBgKindCustom)
+        _Button('Reset to default image', () {
+          _update(config.copyWith(kind: kSidebarBgKindDefault));
+        }),
+      _slider(
+        label: 'Opacity',
+        value: config.opacity,
+        min: kSidebarBgOpacityMin,
+        max: kSidebarBgOpacityMax,
+        divisions: 20,
+        suffix: '%',
+        onChanged: (v) => _update(config.copyWith(opacity: v), persist: false),
+        onChangeEnd: (v) => _update(config.copyWith(opacity: v)),
+      ),
+      _slider(
+        label: 'Blur',
+        value: config.blur,
+        min: kSidebarBgBlurMin,
+        max: kSidebarBgBlurMax,
+        divisions: kSidebarBgBlurMax.round(),
+        suffix: 'px',
+        onChanged: (v) => _update(config.copyWith(blur: v), persist: false),
+        onChangeEnd: (v) => _update(config.copyWith(blur: v)),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(left: _kContentHMargin, top: 6),
+        child: Text(
+          '${translate('Fill mode')}: ',
+          style: const TextStyle(fontSize: _kContentFontSize),
+        ),
+      ),
+      _Radio<String>(
+        context,
+        value: kSidebarBgFitCover,
+        groupValue: config.fit,
+        label: 'Cover',
+        onChanged: (v) => _update(config.copyWith(fit: v)),
+      ),
+      _Radio<String>(
+        context,
+        value: kSidebarBgFitContain,
+        groupValue: config.fit,
+        label: 'Contain',
+        onChanged: (v) => _update(config.copyWith(fit: v)),
+      ),
+      _Radio<String>(
+        context,
+        value: kSidebarBgFitFill,
+        groupValue: config.fit,
+        label: 'Stretch',
+        onChanged: (v) => _update(config.copyWith(fit: v)),
+      ),
+      _Radio<String>(
+        context,
+        value: kSidebarBgFitTile,
+        groupValue: config.fit,
+        label: 'Tile',
+        onChanged: (v) => _update(config.copyWith(fit: v)),
+      ),
+      _alignmentPicker(config),
+    ]);
+  }
+
+  Widget _slider({
+    required String label,
+    required double value,
+    required double min,
+    required double max,
+    required int divisions,
+    required String suffix,
+    required ValueChanged<double> onChanged,
+    required ValueChanged<double> onChangeEnd,
+  }) {
+    final clamped = value.clamp(min, max).toDouble();
+    return Row(children: [
+      SizedBox(
+        width: 110,
+        child: Text(
+          '${translate(label)}: ',
+          style: const TextStyle(fontSize: _kContentFontSize),
+        ),
+      ),
+      Expanded(
+        child: Slider(
+          value: clamped,
+          min: min,
+          max: max,
+          divisions: divisions,
+          label: '${clamped.round()}$suffix',
+          onChanged: onChanged,
+          onChangeEnd: onChangeEnd,
+        ),
+      ),
+      SizedBox(
+        width: 44,
+        child: Text(
+          '${clamped.round()}$suffix',
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontSize: _kContentFontSize),
+        ),
+      ),
+    ]).marginOnly(left: _kContentHMargin);
+  }
+
+  Widget _alignmentPicker(SidebarBgConfig config) {
+    Widget cell(String key) {
+      final selected = config.align == key;
+      return InkWell(
+        onTap: () => _update(config.copyWith(align: key)),
+        child: Container(
+          width: 26,
+          height: 26,
+          margin: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: selected ? MyTheme.accent : null,
+            border: Border.all(
+              color: selected ? MyTheme.accent : Colors.grey.withOpacity(0.5),
+            ),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: selected
+              ? const Icon(Icons.check, size: 16, color: Colors.white)
+              : null,
+        ),
+      );
+    }
+
+    return Row(children: [
+      Text(
+        '${translate('Alignment')}: ',
+        style: const TextStyle(fontSize: _kContentFontSize),
+      ),
+      const SizedBox(width: 8),
+      Column(children: [
+        Row(children: [cell('topLeft'), cell('topCenter'), cell('topRight')]),
+        Row(children: [
+          cell('centerLeft'),
+          cell('center'),
+          cell('centerRight'),
+        ]),
+        Row(children: [
+          cell('bottomLeft'),
+          cell('bottomCenter'),
+          cell('bottomRight'),
+        ]),
+      ]),
+    ]).marginOnly(left: _kContentHMargin);
   }
 }
 

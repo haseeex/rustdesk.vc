@@ -17,6 +17,7 @@ cert.pfx
 *png
 *svg
 *jpg
+!flutter/assets/sidebar_bg_default.png
 sciter.dll
 **pdb
 src/bridge_generated.rs
