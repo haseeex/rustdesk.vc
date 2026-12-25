@@ -134,10 +134,18 @@ class _PeerCardState extends State<_PeerCard>
     return peerTabShowNote(widget.tab) && peer.note.isNotEmpty;
   }
 
+  /// Connection address of a peer: the peer id, which is the direct `ip:port`
+  /// address when the peer was added by address. Shown before the name.
+  String _cardNameWithAddress(Peer peer, String name) {
+    final address = peer.alias.isEmpty ? '' : peer.id;
+    return [address, name].where((s) => s.isNotEmpty).join(' · ');
+  }
+
   makeChild(bool isPortrait, Peer peer) {
     final name = hideUsernameOnCard == true
         ? peer.hostname
         : '${peer.username}${peer.username.isNotEmpty && peer.hostname.isNotEmpty ? '@' : ''}${peer.hostname}';
+    final subtitle = _cardNameWithAddress(peer, name);
     final greyStyle = TextStyle(
         fontSize: 11,
         color: Theme.of(context).textTheme.titleLarge?.color?.withOpacity(0.6));
@@ -198,12 +206,12 @@ class _PeerCardState extends State<_PeerCard>
                         children: [
                           Flexible(
                             child: Tooltip(
-                              message: name,
+                              message: subtitle,
                               waitDuration: const Duration(seconds: 1),
                               child: Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
-                                  name,
+                                  subtitle,
                                   style: isPortrait ? null : greyStyle,
                                   textAlign: TextAlign.start,
                                   overflow: TextOverflow.ellipsis,
@@ -288,6 +296,7 @@ class _PeerCardState extends State<_PeerCard>
     final name = hideUsernameOnCard == true
         ? peer.hostname
         : '${peer.username}${peer.username.isNotEmpty && peer.hostname.isNotEmpty ? '@' : ''}${peer.hostname}';
+    final subtitle = _cardNameWithAddress(peer, name);
     final child = Card(
       color: Colors.transparent,
       elevation: 0,
@@ -322,10 +331,10 @@ class _PeerCardState extends State<_PeerCard>
                                 children: [
                                   Expanded(
                                     child: Tooltip(
-                                      message: name,
+                                      message: subtitle,
                                       waitDuration: const Duration(seconds: 1),
                                       child: Text(
-                                        name,
+                                        subtitle,
                                         style: const TextStyle(
                                             color: Colors.white70,
                                             fontSize: 12),

@@ -44,6 +44,29 @@ class PathFavoritesModel extends ChangeNotifier {
     return id.isEmpty ? localScope : id;
   }
 
+  /// Returns the direct address when [scope] is a network address
+  /// (`ip:port`, `[ipv6]:port` or a bare IPv4) instead of a peer id.
+  static String? directAddress(String scope) {
+    final s = scope.trim();
+    if (s.isEmpty || s == localScope) return null;
+    if (s.startsWith('[')) {
+      return s.indexOf(']') > 1 ? s : null;
+    }
+    final colon = s.lastIndexOf(':');
+    if (colon >= 0) {
+      final port = s.substring(colon + 1);
+      if (int.tryParse(port) == null) return null;
+      return s.substring(0, colon).isNotEmpty ? s : null;
+    }
+    final parts = s.split('.');
+    if (parts.length != 4) return null;
+    for (final part in parts) {
+      final value = int.tryParse(part);
+      if (value == null || value < 0 || value > 255) return null;
+    }
+    return s;
+  }
+
   /// Last non-empty segment of [path], used when no display name is given.
   static String defaultName(String path) {
     var trimmed = path.trim();

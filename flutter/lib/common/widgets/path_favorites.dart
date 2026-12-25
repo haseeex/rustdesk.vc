@@ -5,7 +5,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/models/path_favorites_model.dart';
+import 'package:flutter_hbb/models/peer_model.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
 
 /// Panel listing saved file paths, grouped by scope (this computer / each peer).
 class PathFavoritesView extends StatefulWidget {
@@ -24,11 +27,14 @@ class _PathFavoritesViewState extends State<PathFavoritesView> {
     super.initState();
     _model.reload();
     _model.addListener(_onModelChanged);
+    gFFI.recentPeersModel.addListener(_onModelChanged);
+    bind.mainLoadRecentPeers();
   }
 
   @override
   void dispose() {
     _model.removeListener(_onModelChanged);
+    gFFI.recentPeersModel.removeListener(_onModelChanged);
     super.dispose();
   }
 
@@ -57,36 +63,155 @@ class _PathFavoritesViewState extends State<PathFavoritesView> {
 
   Widget _buildScopeBar(BuildContext context, List<String> scopes) {
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    final knownPeers = _knownPeers();
+    final selected = _scopeLabel(scope: _scope, knownPeers: knownPeers);
+    final selectedText = selected.detail == null
+        ? selected.title
+        : '${selected.title} · ${selected.detail}';
+    return Row(
+      children: [
+        Expanded(
+          child: PopupMenuButton<String>(
+            tooltip: '',
+            position: PopupMenuPosition.under,
+            constraints: const BoxConstraints(
+              minWidth: 220,
+              maxWidth: 420,
+              maxHeight: 360,
+            ),
+            onSelected: (scope) => setState(() => _scope = scope),
+            itemBuilder: (context) => [
+              for (final scope in scopes)
+                _buildScopeMenuItem(context, scope, knownPeers),
+            ],
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Theme.of(context).hoverColor),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.devices_outlined, size: 16, color: textColor),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      selected.count > 0
+                          ? '$selectedText (${selected.count})'
+                          : selectedText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                  Icon(Icons.arrow_drop_down, size: 20, color: textColor),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        IconButton(
+          tooltip: translate('Add peer'),
+          visualDensity: VisualDensity.compact,
+          icon: Icon(Icons.add, size: 20, color: textColor),
+          onPressed: _addPeerScope,
+        ),
+      ],
+    );
+  }
+
+  PopupMenuItem<String> _buildScopeMenuItem(
+      BuildContext context, String scope, List<Peer> knownPeers) {
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    final label = _scopeLabel(scope: scope, knownPeers: knownPeers);
+    final selected = scope == _scope;
+    return PopupMenuItem<String>(
+      value: scope,
+      height: label.detail == null ? 40 : 56,
       child: Row(
         children: [
-          for (final scope in scopes) _buildScopeChip(context, scope),
-          ActionChip(
-            avatar: Icon(Icons.add, size: 16, color: textColor),
-            label: Text(translate('Add peer')),
-            visualDensity: VisualDensity.compact,
-            onPressed: _addPeerScope,
+          SizedBox(
+            width: 22,
+            child: selected
+                ? Icon(Icons.check, size: 16, color: MyTheme.accent)
+                : null,
+          ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: selected
+                      ? const TextStyle(fontWeight: FontWeight.w600)
+                      : null,
+                ),
+                if (label.detail != null)
+                  Text(
+                    label.detail!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 11, color: textColor?.withOpacity(0.6)),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            '(${label.count})',
+            style: TextStyle(fontSize: 12, color: textColor?.withOpacity(0.6)),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildScopeChip(BuildContext context, String scope) {
+  List<Peer> _knownPeers() {
+    return [
+      ...gFFI.recentPeersModel.peers,
+      ...gFFI.favoritePeersModel.peers,
+      ...gFFI.lanPeersModel.peers,
+      ...gFFI.abModel.allPeers(),
+    ];
+  }
+
+  /// Device name plus its peer id or direct address for [scope].
+  ({String title, String? detail, int count}) _scopeLabel({
+    required String scope,
+    required List<Peer> knownPeers,
+  }) {
     final count = _model.items(scope).length;
-    final name = scope == PathFavoritesModel.localScope
-        ? translate('Local Computer')
-        : '${translate('Peer ID')} $scope';
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: ChoiceChip(
-        label: Text(count > 0 ? '$name ($count)' : name),
-        selected: scope == _scope,
-        visualDensity: VisualDensity.compact,
-        onSelected: (_) => setState(() => _scope = scope),
-      ),
-    );
+    if (scope == PathFavoritesModel.localScope) {
+      return (title: translate('Local Computer'), detail: null, count: count);
+    }
+    Peer? peer;
+    for (final p in knownPeers) {
+      if (p.id == scope) {
+        peer = p;
+        break;
+      }
+    }
+    final name = peer == null
+        ? ''
+        : peer.alias.isNotEmpty
+            ? peer.alias
+            : peer.hostname.isNotEmpty
+                ? peer.hostname
+                : peer.username;
+    final direct = PathFavoritesModel.directAddress(scope);
+    final detail = direct != null
+        ? 'IP $direct'
+        : '${translate('ID')} ${formatID(scope)}';
+    if (name.isEmpty || name == scope) {
+      return (title: detail, detail: null, count: count);
+    }
+    return (title: name, detail: detail, count: count);
   }
 
   Widget _buildActionBar(BuildContext context) {

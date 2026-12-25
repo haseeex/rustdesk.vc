@@ -30,6 +30,18 @@ void main() {
     expect(PathFavoritesModel.defaultName('/'), '/');
   });
 
+  test('directAddress detects network addresses, not peer ids', () {
+    expect(PathFavoritesModel.directAddress('10.126.126.1:31287'),
+        '10.126.126.1:31287');
+    expect(PathFavoritesModel.directAddress('[fe80::1]:21118'),
+        '[fe80::1]:21118');
+    expect(PathFavoritesModel.directAddress('192.168.1.20'), '192.168.1.20');
+    expect(PathFavoritesModel.directAddress('1618946036'), isNull);
+    expect(PathFavoritesModel.directAddress('my-device'), isNull);
+    expect(PathFavoritesModel.directAddress('local'), isNull);
+    expect(PathFavoritesModel.directAddress('999.1.1.1'), isNull);
+  });
+
   test('decodeGroups skips invalid entries and duplicates', () {
     final groups = PathFavoritesModel.decodeGroups('''
     {
